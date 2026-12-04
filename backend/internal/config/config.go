@@ -48,6 +48,9 @@ type GarageConfig struct {
 	AdminEndpoint  string `mapstructure:"admin_endpoint"`
 	AdminToken     string `mapstructure:"admin_token"`
 
+	S3AccessKey string `mapstructure:"s3_access_key"`
+	S3SecretKey string `mapstructure:"s3_secret_key"`
+
 	// AutoProvisionBucketAccess lets Garage UI create its own S3 key and grant
 	// it read+write on a bucket that has no usable key yet. Default: false.
 	AutoProvisionBucketAccess bool `mapstructure:"auto_provision_bucket_access"`
@@ -323,6 +326,8 @@ func bindEnvVars() {
 	viper.BindEnv("garage.force_path_style", "GARAGE_UI_GARAGE_FORCE_PATH_STYLE")
 	viper.BindEnv("garage.admin_endpoint", "GARAGE_UI_GARAGE_ADMIN_ENDPOINT")
 	viper.BindEnv("garage.admin_token", "GARAGE_UI_GARAGE_ADMIN_TOKEN")
+	viper.BindEnv("garage.s3_access_key", "GARAGE_UI_GARAGE_S3_ACCESS_KEY")
+	viper.BindEnv("garage.s3_secret_key", "GARAGE_UI_GARAGE_S3_SECRET_KEY")
 	viper.BindEnv("garage.auto_provision_bucket_access", "GARAGE_UI_GARAGE_AUTO_PROVISION_BUCKET_ACCESS")
 	viper.BindEnv("garage.ui_key_name", "GARAGE_UI_GARAGE_UI_KEY_NAME")
 
@@ -389,6 +394,8 @@ func bindEnvVars() {
 // port, endpoints, etc.) is excluded.
 var fileBackedEnvVars = map[string]string{
 	"GARAGE_UI_GARAGE_ADMIN_TOKEN":      "garage.admin_token",
+	"GARAGE_UI_GARAGE_S3_ACCESS_KEY":    "garage.s3_access_key",
+	"GARAGE_UI_GARAGE_S3_SECRET_KEY":    "garage.s3_secret_key",
 	"GARAGE_UI_AUTH_ADMIN_USERNAME":     "auth.admin.username",
 	"GARAGE_UI_AUTH_ADMIN_PASSWORD":     "auth.admin.password",
 	"GARAGE_UI_AUTH_JWT_PRIVATE_KEY":    "auth.jwt_private_key",
@@ -440,6 +447,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Garage.AdminToken == "" {
 		return fmt.Errorf("garage admin_token is required")
+	}
+	if (c.Garage.S3AccessKey == "") != (c.Garage.S3SecretKey == "") {
+		return fmt.Errorf("garage s3_access_key and s3_secret_key must be set together")
 	}
 
 	if c.Garage.AutoProvisionBucketAccess && strings.TrimSpace(c.Garage.UIKeyName) == "" {

@@ -147,28 +147,25 @@ If your environment needs explicit IPv4-only binding, set `server.host: "0.0.0.0
 
 See [config.example.yaml](config.example.yaml) for all options including authentication, CORS, and logging.
 
-### Stripping image metadata on upload
+### Dedicated S3 key for the object browser
 
-Photos often embed GPS coordinates, device details and timestamps. Set `upload.strip_image_metadata: true` (or `GARAGE_UI_UPLOAD_STRIP_IMAGE_METADATA=true`) to remove them from images uploaded through Garage UI. It is **off by default**.
+By default, to browse a bucket Garage UI picks a key with access to it and reads that key's secret through the admin API (`GetKeyInfo`). An admin token allowed to do that can read the secret of every key, including keys with write access.
+
+To avoid that, give Garage UI its own S3 key:
 
 ```yaml
-upload:
-  strip_image_metadata: true
+garage:
+  s3_access_key: "GK..."
+  s3_secret_key: "..."
 ```
 
-- **Formats:** JPEG, PNG and WebP, detected from the file's bytes (not its name or `Content-Type`). Other types, including GIF and SVG, are stored unchanged.
-- **Lossless:** only the container is rewritten; image data is never re-encoded.
-- **Removed:** JPEG APP1 (Exif/XMP), APP13 (IPTC/Photoshop), comments, thumbnails and other APPn segments, and data after the end of the image; PNG `eXIf`, `tEXt`, `zTXt`, `iTXt`, `tIME` and unknown private chunks; WebP `EXIF`, `XMP ` and unknown chunks (the `VP8X` flags and RIFF size are updated).
-- **Kept:** everything needed to render the image, including ICC colour profiles and the EXIF **Orientation** tag. When an image has a non-default orientation, a minimal EXIF block holding only that tag is written back so phone photos do not end up rotated.
-- **Fail closed:** if a file is recognised as one of these formats but is truncated or corrupt, the upload is rejected with HTTP 400 (for multi-file uploads it is reported as a failed file) rather than stored with its metadata.
-- **Memory:** recognised images are buffered in memory while being processed (bounded by `server.max_body_size`); other files are streamed as before.
-- **Scope:** only uploads through the Garage UI API are processed. Objects written directly to Garage over S3 (or via presigned URLs) are not.
+When both are set, every object operation uses this key and the admin token no longer needs `GetKeyInfo`. The object browser then only reaches the buckets this key is allowed on, with the rights you granted it: a read-only key gives a read-only browser, and uploads or deletes fail with an access error.
 
 ### Buckets without an access key
 
-Garage UI does not own an S3 key. For every object operation it looks up a key that is already allowed on the bucket and uses it. A bucket that has no such key, for instance one just created from the UI or the Garage CLI, can be listed in the bucket overview but fails on every object operation with `no valid credentials found for bucket ...` until a key is granted to it.
+Without `garage.s3_access_key`, Garage UI does not own an S3 key. For every object operation it looks up a key that is already allowed on the bucket and uses it. A bucket that has no such key, for instance one just created from the UI or the Garage CLI, can be listed in the bucket overview but fails on every object operation with `no valid credentials found for bucket ...` until a key is granted to it.
 
-Set `garage.auto_provision_bucket_access: true` (or `GARAGE_UI_GARAGE_AUTO_PROVISION_BUCKET_ACCESS=true`) to let Garage UI fix this itself. It is **off by default**.
+Set `garage.auto_provision_bucket_access: true` (or `GARAGE_UI_GARAGE_AUTO_PROVISION_BUCKET_ACCESS=true`) to let Garage UI fix this itself. It is **off by default**, and has nothing to do when `garage.s3_access_key` and `garage.s3_secret_key` are set, because object operations then always use that key.
 
 ```yaml
 garage:
@@ -188,6 +185,23 @@ Things to know:
 - The key's permissions are per bucket, not per user: once granted, the key can read and write the whole bucket in Garage, while per-user limits (`access_control`) are still enforced by Garage UI itself.
 - The admin token must be allowed to create keys and change bucket permissions, otherwise the request fails with an error mentioning the provisioning failure (nothing is cached as a success).
 - The key shows up in the key list. Deleting it is safe, it is recreated on the next provisioning. With several Garage UI replicas starting on a brand-new bucket at the same moment, duplicate keys with the same name could be created (harmless; the one with the smallest ID is used).
+
+### Stripping image metadata on upload
+
+Photos often embed GPS coordinates, device details and timestamps. Set `upload.strip_image_metadata: true` (or `GARAGE_UI_UPLOAD_STRIP_IMAGE_METADATA=true`) to remove them from images uploaded through Garage UI. It is **off by default**.
+
+```yaml
+upload:
+  strip_image_metadata: true
+```
+
+- **Formats:** JPEG, PNG and WebP, detected from the file's bytes (not its name or `Content-Type`). Other types, including GIF and SVG, are stored unchanged.
+- **Lossless:** only the container is rewritten; image data is never re-encoded.
+- **Removed:** JPEG APP1 (Exif/XMP), APP13 (IPTC/Photoshop), comments, thumbnails and other APPn segments, and data after the end of the image; PNG `eXIf`, `tEXt`, `zTXt`, `iTXt`, `tIME` and unknown private chunks; WebP `EXIF`, `XMP ` and unknown chunks (the `VP8X` flags and RIFF size are updated).
+- **Kept:** everything needed to render the image, including ICC colour profiles and the EXIF **Orientation** tag. When an image has a non-default orientation, a minimal EXIF block holding only that tag is written back so phone photos do not end up rotated.
+- **Fail closed:** if a file is recognised as one of these formats but is truncated or corrupt, the upload is rejected with HTTP 400 (for multi-file uploads it is reported as a failed file) rather than stored with its metadata.
+- **Memory:** recognised images are buffered in memory while being processed (bounded by `server.max_body_size`); other files are streamed as before.
+- **Scope:** only uploads through the Garage UI API are processed. Objects written directly to Garage over S3 (or via presigned URLs) are not.
 
 ### Serving from a subpath
 
@@ -234,6 +248,8 @@ For Docker and Kubernetes secrets, sensitive env vars can be read from files ins
 Supported vars:
 
 - `GARAGE_UI_GARAGE_ADMIN_TOKEN_FILE`
+- `GARAGE_UI_GARAGE_S3_ACCESS_KEY_FILE`
+- `GARAGE_UI_GARAGE_S3_SECRET_KEY_FILE`
 - `GARAGE_UI_AUTH_ADMIN_USERNAME_FILE`
 - `GARAGE_UI_AUTH_ADMIN_PASSWORD_FILE`
 - `GARAGE_UI_AUTH_JWT_PRIVATE_KEY_FILE`
