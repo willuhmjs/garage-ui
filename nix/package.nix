@@ -33,7 +33,7 @@ buildGoModule {
   src = ../backend;
 
   # Update after a go.sum change: set to lib.fakeHash, run `nix build`, paste the hash it prints.
-  vendorHash = "sha256-HSDpfmNbV0a2hNC0TytrzcDjJZpnUFbSZ1mtnt60JRw=";
+  vendorHash = "sha256-g8+IBRuDJReo+LeY3O7HlFql7NMznPZ3yg0oSTdiFWY=";
 
   subPackages = [ "." ];
   nativeBuildInputs = [
